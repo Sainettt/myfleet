@@ -1,0 +1,22 @@
+-- PURE DDL, ONE statement, identical to `prisma migrate diff` (previous
+-- schema → this one); `migrate diff` stays empty afterwards. Nothing else
+-- hangs on the column: no CHECK (vehicle_gps_device_when_gps_on was dropped in
+-- 20260617130000), no index, no default, no FK, no view, no trigger. DROP
+-- COLUMN is metadata-only in PostgreSQL (no table rewrite) and holds an ACCESS
+-- EXCLUSIVE lock on "vehicles" only for that instant. It succeeds on any data;
+-- it fails only if the column is already gone (a half-done hand rollback —
+-- see «Rollback»), and then the api stays down.
+--
+-- ── Rollback to the previous SHA WITHOUT a DB restore ───────────────────────
+--
+--   BEGIN;
+--   ALTER TABLE "vehicles" ADD COLUMN "gpsMobilePhone" TEXT;
+--   UPDATE "vehicles" v SET "gpsMobilePhone" = d.number
+--     FROM "gps_devices" d
+--    WHERE d."vehicleId" = v.id AND d."deletedAt" IS NULL;
+--   DELETE FROM "_prisma_migrations"
+--    WHERE migration_name = '20261105150000_drop_vehicle_gps_mobile_phone';
+--   COMMIT;
+
+-- AlterTable
+ALTER TABLE "vehicles" DROP COLUMN "gpsMobilePhone";

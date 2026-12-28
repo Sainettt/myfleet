@@ -1,0 +1,46 @@
+# Site block of the thesis server: paste into the Caddyfile on the VPS, then
+# reload Caddy. Written for Caddy running in Docker on the `proxy-net` network.
+# Caddy installed on the host itself: use the addresses in the comments.
+
+myfleet.example.com {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Test mailbox with the login codes, open to a signed-in admin only: the api
+	# answers this admin route with 401 or 403 to everyone else. Never remove the
+	# check: the passwords of the test accounts are public in the repository.
+	@mail path /mail /mail/*
+	handle @mail {
+		# host: 127.0.0.1:3101
+		forward_auth myfleet-api:3001 {
+			uri /api/v1/diagnostics/mails
+
+			# No session, or an expired one: this page signs in or renews it,
+			# then comes back here.
+			@signed_out status 401
+			handle_response @signed_out {
+				redir * /employee/diagnostics/mailbox 302
+			}
+		}
+		# host: 127.0.0.1:8125
+		reverse_proxy myfleet-mailhog:8025 {
+			header_up -Cookie
+		}
+	}
+
+	@api path /api/* /health /ready
+	handle @api {
+		reverse_proxy myfleet-api:3001 # host: 127.0.0.1:3101
+	}
+
+	handle {
+		reverse_proxy myfleet-web:3000 # host: 127.0.0.1:3100
+	}
+}

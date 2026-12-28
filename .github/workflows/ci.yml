@@ -1,0 +1,122 @@
+name: CI/CD
+
+# Every push and pull request is tested. A push to main that passes is deployed
+# to the thesis server over SSH, once DEPLOY_ENABLED is set (infra/README.md).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: myfleet-app
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: myfleet
+          POSTGRES_PASSWORD: myfleet_dev
+          POSTGRES_DB: myfleet
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U myfleet"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+      mailhog:
+        image: mailhog/mailhog:v1.0.1
+        ports: ['1025:1025', '8025:8025']
+    env:
+      DATABASE_URL: postgresql://myfleet:myfleet_dev@localhost:5432/myfleet?schema=public
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET: ci-only-access-secret-0123456789abcdef
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: myfleet-app/package-lock.json
+      - run: cp apps/api/.env.example apps/api/.env
+      - run: npm ci
+      - run: npm run build:packages
+      - run: npm run typecheck -w @myfleet/shared -w @myfleet/database -w api
+      - run: npm test -w @myfleet/shared
+      - run: npm run db:migrate:deploy
+      - run: npm test -w api
+      - run: npm run db:seed
+      - run: npm run test:e2e -w api
+      - run: npm run build -w api
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: myfleet-app/package-lock.json
+      - run: npm ci
+      - run: npm run build:packages
+      - run: npm run lint -w web
+      - run: npm run typecheck -w web
+      - run: npm test -w web
+      - run: npm run build -w web
+
+  # Tests run from the source tree and cannot see a package missing in the image.
+  api-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f apps/api/Dockerfile -t api .
+      # Loads every module without a database; the settings only have to be valid.
+      - run: >-
+          docker run --rm --env-file apps/api/.env.example
+          -e JWT_ACCESS_SECRET=ci-only-access-secret-0123456789abcdef
+          -e JWT_REFRESH_SECRET=ci-only-refresh-secret-0123456789abcdef
+          api node -r reflect-metadata -e "require('./dist/app.module.js'); process.exit(0)"
+
+  deploy:
+    needs: [api, web, api-image]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency: deploy
+    environment:
+      name: thesis
+      url: https://myfleet.example.com
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          LOGIN: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o ServerAliveInterval=30 \
+            -p "$PORT" "$LOGIN@$HOST" "$GITHUB_SHA"
+      - name: Check the public address
+        run: curl -fsS --retry 6 --retry-delay 5 --retry-all-errors https://myfleet.example.com/ready

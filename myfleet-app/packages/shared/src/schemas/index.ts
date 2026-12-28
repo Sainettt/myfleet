@@ -1,0 +1,63 @@
+// Schemas namespace re-export hub.
+//
+// Add new domains here as they ship — one file per domain:
+//   ./auth.ts          — login/verify/refresh contracts (Phase 1)
+//   ./common.ts        — shared primitives (UUIDs, dates, pagination)
+//   ./users.ts         — admin user CRUD (Wave 3)
+//   ./carriers.ts      — carriers (Wave 3)
+//   ./vehicles.ts      — vehicles (Wave 3)
+//   ./drivers.ts       — drivers (Wave 3)
+//   ./trailers.ts      — trailers (Wave 3)
+//   ./trailer-types.ts — trailer-type lookup CRUD (Wave 3)
+//   ./lookups.ts       — read-only people pickers (Wave 3)
+//   ./integrations/    — VIES / Biała Lista / GPS (Wave 4)
+//   ./claims.ts        — Phase 3 — claims (wnioski) submit/preview/reklamacja
+//   ./delegations.ts   — Phase 3 — delegations submit/cancel
+//   ./planner-transfers.ts— vehicle planner transfer + history
+//   ./fleet.ts         — Phase 3 — fleet aggregates (GET /fleet/my)
+//
+// Convention: per-file we export the request schema, the response schema,
+// and inferred types alongside (DTOs). Both api and web import from
+// `@myfleet/shared` (which re-exports this folder).
+
+export * from './common';
+export * from './auth';
+export * from './users';
+export * from './carriers';
+export * from './vehicles';
+// The km board file import (preview / import).
+export * from './daily-km-import';
+// The GPS device registry «Urządzenia GPS» (+ the vehicle `gpsDevice` block).
+export * from './gps-devices';
+export * from './drivers';
+export * from './trailers';
+export * from './trailer-types';
+// Phase 11 — teams (admin CRUD + /lookups/teams); company-wide since 2026-11-12.
+export * from './teams';
+export * from './lookups';
+export * from './integrations';
+export * from './claims';
+export * from './delegations';
+// Vehicle planner transfer (request → approval) + planista history.
+export * from './planner-transfers';
+export * from './fleet';
+// Guarantee Watchdog — compliance board + episode archive.
+export * from './guarantee-watchdog';
+// Phase 5 — opiekun-scoped surface (carriers sidebar).
+export * from './opiekun';
+// Kontrola (GET /opiekun/kontrola) + admin «Ustawienia» (/settings/kontrola).
+export * from './kontrola';
+// /settings/data-fill-mode, /data-fill-mode
+// and the relaxed create bodies of the four create forms.
+export * from './data-fill-mode';
+export * from './alerts';
+// Per-file document fields + PATCH expiry body (all four kinds).
+export * from './documents';
+// The document verification queue (approve / reject).
+export * from './document-verification';
+// Phase 4.5 — admin ops (limits / audit / diagnostics).
+export * from './limits';
+export * from './audit';
+export * from './diagnostics';
+// Web Push (subscriptions, config, test, SW payload).
+export * from './push';

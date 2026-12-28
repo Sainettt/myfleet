@@ -1,0 +1,22 @@
+// Constants barrel.
+//
+// Domain-level lookups that are NOT Zod schemas — countries, fixed lists,
+// numeric thresholds. Schemas stay in `../schemas/`; this folder is for the
+// raw values both api and web consume.
+
+export * from './eu-vat-countries';
+export * from './eu-postal-codes';
+// Soft-UI-hint rulesets (web masked inputs only) — NEVER wired into any Zod
+// schema, unlike eu-postal-codes.
+export * from './eu-phone-rules';
+export * from './eu-id-document-rules';
+// Kontrola thresholds (app_config keys + defaults).
+export * from './kontrola';
+// Porozumienie time rules (app_config keys + defaults).
+export * from './delegation-time-rules';
+// «Tryb uzupełniania danych» — the two app_config keys of the switch.
+export * from './data-fill-mode';
+// Live updates over SSE — topics, event names, tab id header.
+export * from './live';
+// UI languages — SUPPORTED_LOCALES / DEFAULT_LOCALE (Web Push texts).
+export * from './locale';

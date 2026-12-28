@@ -1,0 +1,78 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: myfleet-postgres
+    environment:
+      POSTGRES_USER: myfleet
+      POSTGRES_PASSWORD: myfleet_dev
+      POSTGRES_DB: myfleet
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U myfleet"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: myfleet-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: myfleet-mailhog
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI
+
+  # S3-compatible object storage for dev — file uploads (vehicle umowa /
+  # cabotage screenshots, claim auth screenshots). Any
+  # S3-compatible provider works on a server.
+  minio:
+    # MinIO no longer publishes its own images; public Chainguard build.
+    image: cgr.dev/chainguard/minio:latest
+    user: "0:0" # the image runs as 65532, which cannot write to the volume
+    container_name: myfleet-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      # Must match apps/api/.env S3_SECRET_KEY — MinIO bakes these root creds
+      # into its data volume on FIRST init, so if they diverge and the volume
+      # is ever recreated, the API's uploads start failing auth.
+      MINIO_ROOT_PASSWORD: minioadmin123
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web console
+    volumes:
+      - minio-data:/data
+
+  # One-shot helper: waits for MinIO, then creates the `myfleet` bucket
+  # if it does not exist. Exits 0 once done — `docker compose up` treats a
+  # cleanly-exited one-shot as completed, not failed.
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    container_name: myfleet-minio-init
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      for i in 1 2 3 4 5 6 7 8 9 10; do mc alias set local http://minio:9000 minioadmin minioadmin123 && break; sleep 2; done;
+      mc mb --ignore-existing local/myfleet &&
+      echo 'MinIO bucket myfleet ready';
+      "
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:

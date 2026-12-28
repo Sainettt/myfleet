@@ -1,0 +1,154 @@
+# myfleet: the thesis server (https://myfleet.example.com).
+#
+# One stack on one VPS, built on the server from this repository: no registry
+# and no other repositories. `scripts/deploy.sh` starts it, see README.md.
+#
+# Names start with `myfleet`, so the stack can live next to other projects.
+# Settings come from `infra/.env` (template: .env.example).
+
+name: myfleet
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '3'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: myfleet-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: myfleet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}
+      POSTGRES_DB: myfleet
+    # For a database client over an SSH tunnel; closed to the internet.
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U myfleet']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    container_name: myfleet-redis
+    restart: unless-stopped
+    # BullMQ needs `noeviction`: any other policy drops queued jobs silently.
+    command: redis-server --maxmemory 256mb --maxmemory-policy noeviction --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    logging: *logging
+
+  # Catches every outgoing e-mail, the login codes included. Caddy serves its
+  # page at /mail to a signed-in admin only; without that check anyone could
+  # sign in to the test accounts.
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: myfleet-mailhog
+    restart: unless-stopped
+    environment:
+      MH_UI_WEB_PATH: mail
+    ports:
+      - '127.0.0.1:8125:8025'
+    networks: [internal, proxy]
+    logging: *logging
+
+  # File storage. MinIO no longer publishes its own images; this is the public
+  # Chainguard build of the same server.
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: myfleet-minio
+    restart: unless-stopped
+    user: '0:0' # the image runs as 65532, which cannot write to a new volume
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in infra/.env}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?set S3_SECRET_KEY in infra/.env}
+    volumes:
+      - minio-data:/data
+    networks: [internal]
+    logging: *logging
+
+  # Creates the bucket, then exits. `api` waits for it.
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    container_name: myfleet-minio-init
+    depends_on: [minio]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    entrypoint: ['/bin/sh', '-ec']
+    command:
+      - |
+        n=0
+        until mc alias set local http://minio:9000 "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY"; do
+          n=$$((n + 1)); [ "$$n" -lt 30 ] || exit 1; sleep 1
+        done
+        mc mb --ignore-existing local/myfleet
+    networks: [internal]
+    logging: *logging
+
+  # Applies the migrations, then starts the server (apps/api/Dockerfile).
+  api:
+    build:
+      context: ../myfleet-app
+      dockerfile: apps/api/Dockerfile
+    container_name: myfleet-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://myfleet:${POSTGRES_PASSWORD}@postgres:5432/myfleet?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    ports:
+      - '127.0.0.1:3101:3001'
+    networks: [internal, proxy]
+    logging: *logging
+
+  web:
+    build:
+      context: ../myfleet-app
+      dockerfile: apps/web/Dockerfile
+      args: # baked into the browser bundle: a change needs a new deploy
+        NEXT_PUBLIC_API_URL: ${WEB_URL:?set WEB_URL in infra/.env}
+        NEXT_PUBLIC_ALLOW_PAST_DEPARTURE: ${ALLOW_PAST_DEPARTURE:-false}
+        NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+    container_name: myfleet-web
+    restart: unless-stopped
+    environment:
+      API_URL: http://myfleet-api:3001
+    depends_on: [api]
+    ports:
+      - '127.0.0.1:3100:3000'
+    networks: [proxy]
+    logging: *logging
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+
+networks:
+  internal:
+  # Shared with Caddy when Caddy runs in Docker.
+  proxy:
+    name: ${PROXY_NETWORK:-proxy-net}
+    external: true
