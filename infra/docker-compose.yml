@@ -1,4 +1,4 @@
-# myfleet: the thesis server (https://myfleet.example.com).
+# myfleet: the thesis server (https://myfleet.sainet.pl).
 #
 # One stack on one VPS, built on the server from this repository: no registry
 # and no other repositories. `scripts/deploy.sh` starts it, see README.md.

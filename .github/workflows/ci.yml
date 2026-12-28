@@ -99,7 +99,7 @@ jobs:
     concurrency: deploy
     environment:
       name: thesis
-      url: https://myfleet.example.com
+      url: https://myfleet.sainet.pl
     defaults:
       run:
         working-directory: .
@@ -119,4 +119,4 @@ jobs:
           ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o ServerAliveInterval=30 \
             -p "$PORT" "$LOGIN@$HOST" "$GITHUB_SHA"
       - name: Check the public address
-        run: curl -fsS --retry 6 --retry-delay 5 --retry-all-errors https://myfleet.example.com/ready
+        run: curl -fsS --retry 6 --retry-delay 5 --retry-all-errors https://myfleet.sainet.pl/ready

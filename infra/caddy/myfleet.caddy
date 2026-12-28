@@ -2,7 +2,7 @@
 # reload Caddy. Written for Caddy running in Docker on the `proxy-net` network.
 # Caddy installed on the host itself: use the addresses in the comments.
 
-myfleet.example.com {
+myfleet.sainet.pl {
 	encode gzip zstd
 
 	header {
