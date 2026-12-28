@@ -411,7 +411,7 @@ Cel projektu został zrealizowany w zakresie funkcjonalnym: wersja opisana w pra
 
 | Zestaw | Narzędzie | Pliki | Testy | Wynik |
 |---|---|---|---|---|
-| api, testy jednostkowe i bazodanowe | Jest 29 | 250 | 5829 | 5829 zaliczonych |
+| api, testy jednostkowe i bazodanowe | Jest 29 | 250 | 5836 | 5836 zaliczonych |
 | shared (logika domenowa, schematy) | Vitest 2 | 58 | 2380 | 2380 zaliczonych |
 | web (komponenty, reguły formularzy) | Vitest 2 | 214 | 4870 | 4870 zaliczonych |
 | api, e2e na prawdziwym Postgresie i Redisie | Jest 29 | 2 | 11 | 11 zaliczonych |
