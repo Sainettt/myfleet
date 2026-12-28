@@ -405,8 +405,8 @@ export const envSchema = z.object({
   // planned day (`auto_stale`) and mails carrier / opiekun / planista. The
   // grace window is `app_config.delegation_stale_grace_working_days`, NOT env.
   //
-  // DELEGATION_STALE_CANCEL_ENABLED — kill-switch, default ON (no Komodo step
-  // needed). Same explicit-coercion pattern as `LOW_KM_ALERT_ENABLED`: only
+  // DELEGATION_STALE_CANCEL_ENABLED — kill-switch, default ON (nothing to
+  // set on the server). Same explicit-coercion pattern as `LOW_KM_ALERT_ENABLED`: only
   // "true"/"1" mean enabled; any other non-empty value disables; "" or absent
   // fall through to the `.default(true)`.
   DELEGATION_STALE_CANCEL_ENABLED: z.preprocess((v) => {
