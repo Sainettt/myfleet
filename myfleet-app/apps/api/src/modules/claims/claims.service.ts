@@ -1733,6 +1733,9 @@ export class ClaimsService {
     // forged/stale PATCH can't move a "guarantee met" claim into a paid state.
     // Reklamacja resolutions are EXEMPT (see the helper's docblock).
     this._assertCompensationDueForAccept(existing, dto, recalc);
+    // The approved amount IS the calculated dopłata: the form locks the field,
+    // and the API holds the same line (422 CLAIM_BOARD_CHANGED).
+    this._assertApprovedAmountIsCalculated(existing, dto, recalc);
     const patch = this._buildUpdatePatch(existing, dto, recalc, user, target);
     const reklamacjaSnapshot = this._handleReklamacjaTransition(
       existing,
@@ -3557,6 +3560,23 @@ export class ClaimsService {
         'Nie można zaakceptować — brak niedopałania (gwarancja wyjeżdżona).',
       );
     }
+  }
+
+  /**
+   * `amountApproved` must equal the dopłata being accepted, to the cent: the
+   * re-priced one when km-calc ran, the saved one otherwise. The authorization
+   * threshold is checked on the calculated dopłata, so a free client amount
+   * would pay any sum around it. A mismatch from the form means it showed stale
+   * numbers, hence the same 422 as for a moved dopłata. Pure — no IO.
+   */
+  private _assertApprovedAmountIsCalculated(
+    existing: ClaimRow,
+    dto: UpdateClaimDto,
+    recalc: { paymentEur: number } | null,
+  ): void {
+    if (dto.targetStatus !== 'ZAAKCEPTOWANO') return;
+    const calculated = round2((recalc ?? existing).paymentEur);
+    if (round2(dto.amountApproved) !== calculated) throw amountChangedException();
   }
 
   /**

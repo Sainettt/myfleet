@@ -696,7 +696,7 @@ describe('ClaimsService.update — Phase 4 sub-slice 4.1', () => {
       targetStatus: 'ZAAKCEPTOWANO',
       orderNumber: 'ZL-99',
       orderDate: '2026-04-30',
-      amountApproved: 1_000,
+      amountApproved: 610,
       mileage: 8_500, // verifier corrected the mileage downward
     };
 
@@ -727,7 +727,7 @@ describe('ClaimsService.update — Phase 4 sub-slice 4.1', () => {
       targetStatus: 'ZAAKCEPTOWANO',
       orderNumber: 'ZL-77',
       orderDate: '2026-04-30',
-      amountApproved: 1_000,
+      amountApproved: 1_400,
       dateEnd: '2026-04-19', // verifier shortened the period by a day
     };
 
@@ -1105,7 +1105,7 @@ describe('ClaimsService.update — Phase 4 sub-slice 4.1', () => {
       targetStatus: 'ZAAKCEPTOWANO',
       orderNumber: 'ZL-42',
       orderDate: '2026-04-30',
-      amountApproved: 1_100,
+      amountApproved: 1_130,
       hoursAdjusted: 8,
     };
 
@@ -2820,7 +2820,8 @@ describe('ClaimsService.update — accept corrections cannot bypass the authoriz
     ratePerKmExact: 0.5,
   };
 
-  async function accept(seeded: ClaimRow, mileage?: number) {
+  /** `amountApproved` — what the client sends; the form sends the live dopłata. */
+  async function accept(seeded: ClaimRow, amountApproved: number, mileage?: number) {
     const repoFake = makeClaimsRepo([seeded]);
     const svc = makeService(
       repoFake,
@@ -2832,7 +2833,7 @@ describe('ClaimsService.update — accept corrections cannot bypass the authoriz
       targetStatus: 'ZAAKCEPTOWANO',
       orderNumber: 'ZL-1',
       orderDate: '2026-04-30',
-      amountApproved: 200,
+      amountApproved,
       ...(mileage === undefined ? {} : { mileage }),
     };
     const result = await svc.update(makeAuth('pracownik'), seeded.nrZgl, dto).then(
@@ -2844,7 +2845,7 @@ describe('ClaimsService.update — accept corrections cannot bypass the authoriz
   }
 
   it('200 € verified, mileage 5000 → 1 in the accept (2699,50 €) ⇒ 422, nothing written', async () => {
-    const { result, writes } = await accept(underThreshold(), 1);
+    const { result, writes } = await accept(underThreshold(), 2_699.5, 1);
     expect(result).toBe('CLAIM_BOARD_CHANGED');
     expect(writes).toHaveLength(0);
   });
@@ -2872,7 +2873,7 @@ describe('ClaimsService.update — accept corrections cannot bypass the authoriz
   });
 
   it('a correction that stays at the threshold (300 €) is accepted as before', async () => {
-    const { result, writes } = await accept(underThreshold(), 4_800);
+    const { result, writes } = await accept(underThreshold(), 300, 4_800);
     expect(result).toBe('accepted');
     expect(writes[0]!.data.paymentEur).toBe(300);
   });
@@ -2885,8 +2886,8 @@ describe('ClaimsService.update — accept corrections cannot bypass the authoriz
       paymentEur: 400,
       ...authorizedAt(400),
     };
-    expect((await accept(underThreshold(cleared), 4_600)).result).toBe('accepted');
-    expect((await accept(underThreshold(cleared), 4_000)).result).toBe('CLAIM_BOARD_CHANGED');
+    expect((await accept(underThreshold(cleared), 400, 4_600)).result).toBe('accepted');
+    expect((await accept(underThreshold(cleared), 700, 4_000)).result).toBe('CLAIM_BOARD_CHANGED');
   });
 
   it('a clearance without a recorded amount (legacy) covers the saved dopłata only', async () => {
@@ -2898,7 +2899,47 @@ describe('ClaimsService.update — accept corrections cannot bypass the authoriz
       ...authorizedAt(400),
       approverGateNotifiedAmount: null,
     };
-    expect((await accept(underThreshold(legacy), 4_600)).result).toBe('accepted');
-    expect((await accept(underThreshold(legacy), 4_000)).result).toBe('CLAIM_BOARD_CHANGED');
+    expect((await accept(underThreshold(legacy), 400, 4_600)).result).toBe('accepted');
+    expect((await accept(underThreshold(legacy), 700, 4_000)).result).toBe('CLAIM_BOARD_CHANGED');
+  });
+
+  // The form locks the amount to the calculated dopłata; the API must hold the
+  // same line, or a hand-made request could approve any sum below the gate.
+  it.each([5_000, 200.01, 199.99, 0])(
+    'dopłata 200 €, the request approves %s € ⇒ 422, nothing written',
+    async (amount) => {
+      const { result, writes } = await accept(underThreshold(), amount);
+      expect(result).toBe('CLAIM_BOARD_CHANGED');
+      expect(writes).toHaveLength(0);
+    },
+  );
+
+  it('the approved amount equal to the saved dopłata is accepted and stored', async () => {
+    const { result, writes } = await accept(underThreshold(), 200);
+    expect(result).toBe('accepted');
+    expect(writes[0]!.data.amountApproved).toBe(200);
+  });
+
+  it('with a correction the amount must match the re-priced dopłata, not the saved one', async () => {
+    const stale = await accept(underThreshold(), 200, 4_800);
+    expect(stale.result).toBe('CLAIM_BOARD_CHANGED');
+    expect(stale.writes).toHaveLength(0);
+
+    const live = await accept(underThreshold(), 300, 4_800);
+    expect(live.result).toBe('accepted');
+    expect(live.writes[0]!.data).toMatchObject({ paymentEur: 300, amountApproved: 300 });
+  });
+
+  it('a gate cleared at 400 € does not authorize a higher approved amount', async () => {
+    const cleared = {
+      status: 'OCZEKUJE_NA_AUTORYZACJE' as ClaimStatus,
+      mileage: 4_600,
+      kmDifference: 800,
+      paymentEur: 400,
+      ...authorizedAt(400),
+    };
+    const { result, writes } = await accept(underThreshold(cleared), 5_000);
+    expect(result).toBe('CLAIM_BOARD_CHANGED');
+    expect(writes).toHaveLength(0);
   });
 });
