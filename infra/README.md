@@ -81,14 +81,21 @@ If Google sign-in does not work, read the codes over SSH:
    command="/opt/myfleet/infra/scripts/deploy.sh",restrict ssh-ed25519 AAAA... myfleet-deploy
    ```
 
-3. In GitHub, Settings → Secrets and variables → Actions:
+3. The server accepts SSH only from its Tailscale network. In the Tailscale
+   admin console add the tag `tag:ci` to the access rules, let it reach port 22
+   of the server, and create an OAuth client with the scope Auth Keys > Write
+   and that tag.
+
+4. In GitHub, Settings → Secrets and variables → Actions:
 
    | Kind | Name | Value |
    |---|---|---|
-   | secret | `DEPLOY_HOST` | address of the server |
+   | secret | `TS_OAUTH_CLIENT_ID` | ID of the OAuth client |
+   | secret | `TS_OAUTH_SECRET` | its secret |
+   | secret | `DEPLOY_HOST` | Tailscale address (`100.x.y.z`) of the server |
    | secret | `DEPLOY_USER` | the deploy user |
    | secret | `DEPLOY_SSH_KEY` | the private key file, whole |
-   | secret | `DEPLOY_KNOWN_HOSTS` | output of `ssh-keyscan <server>` |
+   | secret | `DEPLOY_KNOWN_HOSTS` | the server's line from `known_hosts`, starting with the same address as `DEPLOY_HOST` |
    | variable | `DEPLOY_PORT` | only if SSH does not use port 22 |
    | variable | `DEPLOY_ENABLED` | `true`; without it the deploy job is skipped |
 

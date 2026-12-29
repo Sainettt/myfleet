@@ -104,6 +104,15 @@ jobs:
       run:
         working-directory: .
     steps:
+      # The server accepts SSH only from the private Tailscale network, so the
+      # runner joins it for the time of this job.
+      - name: Join the private network
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.DEPLOY_HOST }}
       - name: Deploy over SSH
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
